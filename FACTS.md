@@ -161,3 +161,43 @@ Failed attempts by country:
 | Vietnam | 1 |
 | Denmark | 1 |
 | Philippines | 1 |
+
+## Part 4 — Data integrity
+
+**Missing LogEntry numbers:** 439 (IDs run 5,042,020–6,334,638: 1,292,619 expected, 1,292,180 present). Full list: [missing_log_entries.csv](missing_log_entries.csv).
+
+They fall in 418 separate gaps, all on just 13 days.
+
+### Whose activity disappears on the gap days
+
+For each username: the share of days they logged in at all, on gap days vs. on every other day. Top 5 by drop:
+
+| UserName | Active on other days | Active on gap days | Avg attempts/day (other) | Avg attempts/day (gap) |
+|---|---|---|---|---|
+| DSketch54 | 61% | 0% | 21.0 | 0.0 |
+| MSwithenby12 | 70% | 46% | 8.8 | 7.7 |
+| DLibreros54 | 65% | 46% | 6.7 | 5.6 |
+| BDysert16 | 65% | 46% | 7.3 | 5.0 |
+| MCowdray63 | 64% | 46% | 6.0 | 3.0 |
+
+**Strongest candidate:** DSketch54 (David Sketch) — active on 61% of ordinary days (about 21.0 attempts/day) but on 0% of the 13 gap days. If DSketch54's absences were random, the chance of missing all 13 gap days would be about 1 in 187,239.
+
+Gap days in detail:
+
+| Date | Day | MissingLogEntries | DSketch54 attempts |
+|---|---|---|---|
+| 2022-05-28 | Saturday | 36 | 0 |
+| 2022-05-30 | Monday | 1 | 0 |
+| 2022-05-31 | Tuesday | 20 | 0 |
+| 2022-06-01 | Wednesday | 56 | 0 |
+| 2022-06-02 | Thursday | 32 | 0 |
+| 2022-06-07 | Tuesday | 32 | 0 |
+| 2022-08-02 | Tuesday | 24 | 0 |
+| 2022-08-03 | Wednesday | 44 | 0 |
+| 2022-08-04 | Thursday | 63 | 0 |
+| 2022-08-05 | Friday | 12 | 0 |
+| 2022-08-06 | Saturday | 16 | 0 |
+| 2022-08-08 | Monday | 59 | 0 |
+| 2022-08-09 | Tuesday | 44 | 0 |
+
+![DSketch54 daily attempts vs. missing records](charts/missing_records_vs_candidate.png)

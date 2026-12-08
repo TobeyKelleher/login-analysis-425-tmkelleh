@@ -330,6 +330,116 @@ def part3_non_employee_logins(log, employees):
     return "\n".join(lines)
 
 
+def part4_data_integrity(log, employees):
+    """Part 4: missing LogEntry IDs, and whose activity vanishes when they do.
+
+    Approach for "who deleted the records": every gap in LogEntry happened on a
+    specific day (the day of the attempt just before the gap). If one person's
+    records were removed, that person should show no activity on exactly those
+    days while being active on ordinary days. For each username we compare the
+    share of gap days they were active vs. the share of other days they were active.
+    """
+    log = log.sort_values("LogEntry").reset_index(drop=True)
+    ids = log["LogEntry"]
+
+    # Every ID between min and max that is absent from the log
+    full = pd.RangeIndex(ids.min(), ids.max() + 1)
+    missing = pd.DataFrame({"MissingLogEntry": full.difference(ids)}).sort_values("MissingLogEntry")
+    save_csv(missing, "missing_log_entries.csv")
+
+    # Gaps: rows whose next LogEntry jumps by more than 1
+    next_id = ids.shift(-1)
+    gaps = log[(next_id - ids) > 1].assign(Missing=lambda d: (next_id[d.index] - d["LogEntry"] - 1).astype(int))
+    missing_by_day = gaps.groupby("Date")["Missing"].sum()
+    gap_dates = missing_by_day.index
+
+    # Per-user activity on gap days vs. all other days in the log's date range
+    daily = log.groupby(["UserName", "Date"]).size().unstack(fill_value=0)
+    on_gap = daily.columns.isin(gap_dates)
+    active = daily > 0
+    users = pd.DataFrame({
+        "ActiveOnOtherDays": active.loc[:, ~on_gap].mean(axis=1),
+        "ActiveOnGapDays": active.loc[:, on_gap].mean(axis=1),
+        "AvgAttemptsOtherDays": daily.loc[:, ~on_gap].mean(axis=1),
+        "AvgAttemptsGapDays": daily.loc[:, on_gap].mean(axis=1),
+    })
+    users["Drop"] = users["ActiveOnOtherDays"] - users["ActiveOnGapDays"]
+    users = users.sort_values("Drop", ascending=False)
+    candidate = users.index[0]
+    cand_name = employees.set_index("UserName")["EmployeeName"].get(candidate, "(not in employee file)")
+    cand = users.loc[candidate]
+    # Chance an independently-behaving user with this activity rate misses every gap day
+    chance = (1 - cand["ActiveOnOtherDays"]) ** len(gap_dates)
+
+    def pct(v):
+        return f"{v:.0%}"
+
+    top = users.head(5).reset_index()
+    top_shown = pd.DataFrame({
+        "UserName": top["UserName"],
+        "Active on other days": top["ActiveOnOtherDays"].map(pct),
+        "Active on gap days": top["ActiveOnGapDays"].map(pct),
+        "Avg attempts/day (other)": top["AvgAttemptsOtherDays"].map("{:.1f}".format),
+        "Avg attempts/day (gap)": top["AvgAttemptsGapDays"].map("{:.1f}".format),
+    })
+
+    cand_daily = daily.loc[candidate]
+    gap_table = pd.DataFrame({
+        "Date": gap_dates,
+        "Day": pd.to_datetime(gap_dates).day_name(),
+        "MissingLogEntries": missing_by_day.values,
+        f"{candidate} attempts": [int(cand_daily.get(d, 0)) for d in gap_dates],
+    })
+
+    # Chart: candidate's daily attempts over the whole period, gap days marked
+    all_days = pd.date_range(log["LoginDate"].min(), log["LoginDate"].max())
+    series = cand_daily.reindex(all_days.strftime("%Y-%m-%d"), fill_value=0)
+    chart_path = CHART_DIR / "missing_records_vs_candidate.png"
+    CHART_DIR.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(figsize=(11, 4.5))
+    ax.bar(all_days, series.values, width=1.0, color="#4C72B0", label=f"{candidate} login attempts")
+    gap_ts = pd.to_datetime(gap_dates)
+    ax.bar(gap_ts, missing_by_day.values, width=1.0, color="#C44E52",
+           label="Missing LogEntry IDs that day")
+    ax.set_title(f"{candidate}'s daily login attempts vs. days with missing log records")
+    ax.set_ylabel("Count per day")
+    ax.legend(loc="upper right")
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+
+    lines = [
+        "## Part 4 — Data integrity",
+        "",
+        f"**Missing LogEntry numbers:** {len(missing):,} "
+        f"(IDs run {ids.min():,}–{ids.max():,}: {len(full):,} expected, {len(ids):,} present). "
+        "Full list: [missing_log_entries.csv](missing_log_entries.csv).",
+        "",
+        f"They fall in {len(gaps):,} separate gaps, all on just {len(gap_dates)} days.",
+        "",
+        "### Whose activity disappears on the gap days",
+        "",
+        "For each username: the share of days they logged in at all, on gap days vs. on every "
+        "other day. Top 5 by drop:",
+        "",
+        md_table(top_shown),
+        "",
+        f"**Strongest candidate:** {candidate} ({cand_name}) — active on "
+        f"{cand['ActiveOnOtherDays']:.0%} of ordinary days (about "
+        f"{cand['AvgAttemptsOtherDays']:.1f} attempts/day) but on {cand['ActiveOnGapDays']:.0%} "
+        f"of the {len(gap_dates)} gap days. If {candidate}'s absences were random, the chance of "
+        f"missing all {len(gap_dates)} gap days would be about 1 in {1 / chance:,.0f}.",
+        "",
+        "Gap days in detail:",
+        "",
+        md_table(gap_table),
+        "",
+        f"![{candidate} daily attempts vs. missing records]({chart_path.relative_to(REPO_DIR).as_posix()})",
+    ]
+    return "\n".join(lines)
+
+
 def write_facts(sections):
     """Rewrite FACTS.md from scratch with every section the bot computed."""
     header = [
@@ -354,6 +464,7 @@ def main():
         part3_post_termination_logins(log, employees),
         part3_inactive_accounts(log, employees),
         part3_non_employee_logins(log, employees),
+        part4_data_integrity(log, employees),
     ]
 
     write_facts(sections)
