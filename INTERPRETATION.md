@@ -8,6 +8,8 @@ This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, t
 
 [Does the day-of-week pattern make sense? Does the chart make anything easier to see than the numbers alone?]
 
+Yes, most employees work monday through friday so a big weekend dropoff is what we would expect. It also makes sense that the weekend isn't zero, some people do get work done on the weekends. For question 2, the chart does make it easy to show the size of the drop.
+
 ## Part 3 — The failure-rate list
 
 [What did you notice at the very top of the username failure-rate ranking, and why is it suspicious?]
