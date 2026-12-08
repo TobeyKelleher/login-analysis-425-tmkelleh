@@ -16,6 +16,7 @@ import matplotlib
 
 matplotlib.use("Agg")  # write image files; no screen needed
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 REPO_DIR = Path(__file__).parent
@@ -487,6 +488,7 @@ def part5_holidays(log):
             "Reference_SundayAvg": round(sunday_avg, 2),
         })
     summary = pd.DataFrame(rows)
+    summary, breakdown_lines = part5_holiday_breakdown(log, summary)
     csv_name = save_csv(summary, "holiday_summary.csv")
 
     # Chart: one group per holiday, actual vs. same-weekday baseline side by side
@@ -536,6 +538,218 @@ def part5_holidays(log):
         f"Full results, including successes/failures and the Sunday reference: [{csv_name}]({csv_name}).",
         "",
         f"![Holiday logins vs. baseline]({chart_path.relative_to(REPO_DIR).as_posix()})",
+        "",
+    ] + breakdown_lines
+    return "\n".join(lines)
+
+
+def part5_holiday_breakdown(log, summary):
+    """Part 5 follow-up (requested by the agent): who, where and when the holiday
+    failures came from, and whether the attacker ever got in.
+
+    Adds per-holiday columns to the summary, and writes a detailed breakdown
+    for the holiday that is furthest above its baseline.
+    """
+    extra = []
+    for d in summary["Date"]:
+        fails = log[(log["LoginDate"] == d) & (log["LoginSuccess"] == "Failure")]
+        top_user = fails["UserName"].value_counts()
+        top_country = fails["Country"].value_counts()
+        extra.append({
+            "TopFailedUser": top_user.index[0] if len(top_user) else None,
+            "TopFailedUserFailures": int(top_user.iloc[0]) if len(top_user) else 0,
+            "TopFailedCountry": top_country.index[0] if len(top_country) else None,
+            "TopFailedCountryFailures": int(top_country.iloc[0]) if len(top_country) else 0,
+        })
+    summary = pd.concat([summary, pd.DataFrame(extra)], axis=1)
+
+    # Detail for the anomalous holiday
+    odd = summary.loc[summary["ActualAsPctOfBaseline"].idxmax()]
+    day = log[log["LoginDate"] == odd["Date"]]
+    fails = day[day["LoginSuccess"] == "Failure"]
+    target = odd["TopFailedUser"]
+    attack = fails[fails["UserName"] == target]
+
+    by_user = fails["UserName"].value_counts().rename_axis("UserName").reset_index(name="FailedAttempts")
+    by_country = fails["Country"].value_counts().rename_axis("Country").reset_index(name="FailedAttempts")
+    by_hour = (
+        pd.to_datetime(fails["LoginTime"], format="%H:%M:%S").dt.hour
+        .value_counts().sort_index().rename_axis("Hour").reset_index(name="FailedAttempts")
+    )
+    by_hour["Hour"] = by_hour["Hour"].map("{:02d}:00".format)
+
+    # Did the attacking source ever get in? Any success, on any date, from the
+    # IP addresses used against the target that day.
+    attack_ips = set(attack["IPAddress"])
+    from_attack_ips = log[log["IPAddress"].isin(attack_ips)]
+    ip_successes = from_attack_ips[from_attack_ips["LoginSuccess"] == "Success"]
+    target_successes = log[(log["UserName"] == target) & (log["LoginSuccess"] == "Success")]
+
+    first, last = attack["LoginTime"].min(), attack["LoginTime"].max()
+    lines = [
+        f"### Breakdown of {odd['Holiday']} failures",
+        "",
+        f"Of {len(fails):,} failed attempts on {odd['Date']:%B %-d}, "
+        f"**{len(attack):,} targeted one account, {target}**, from "
+        f"{attack['IPAddress'].nunique():,} IP addresses in "
+        f"{', '.join(attack['Country'].unique())}, between {first} and {last}.",
+        "",
+        "Failed attempts by username (top 5):",
+        "",
+        md_table(by_user.head(5)),
+        "",
+        "Failed attempts by country:",
+        "",
+        md_table(by_country),
+        "",
+        "Failed attempts by hour:",
+        "",
+        md_table(by_hour),
+        "",
+        f"**Did the attacker get in?** Successful logins, on any date, from the "
+        f"{len(attack_ips):,} IP addresses used against {target}: **{len(ip_successes):,}**. "
+        f"{target}'s own successful logins in the data all came from: "
+        f"{', '.join(sorted(target_successes['Country'].unique()))}.",
+    ]
+    return summary, lines
+
+
+# Part 6 threshold: a pair is flagged if the two logins are more than
+# MIN_MILES apart AND the implied speed is faster than anyone could drive.
+MIN_MILES = 100        # below this, approximate IP geolocation / commuting noise
+MAX_DRIVE_MPH = 70     # sustained driving speed; faster requires a flight
+PLANE_MPH = 500        # commercial jet cruise, for reference on the chart
+EARTH_RADIUS_MILES = 3958.8
+
+
+def haversine_miles(lat1, lon1, lat2, lon2):
+    """Great-circle distance in miles between two latitude/longitude points."""
+    lat1, lon1, lat2, lon2 = (np.radians(v) for v in (lat1, lon1, lat2, lon2))
+    a = (np.sin((lat2 - lat1) / 2) ** 2
+         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * EARTH_RADIUS_MILES * np.arcsin(np.sqrt(a))
+
+
+def part6_travel_distance(log, employees):
+    """Part 6: distance and time between each user's consecutive U.S. logins."""
+    us = log[log["Country"] == "United States"].copy()
+    us["Timestamp"] = pd.to_datetime(us["Date"] + " " + us["LoginTime"])
+    us = us.sort_values(["UserName", "Timestamp", "LogEntry"])
+
+    prev = us.groupby("UserName")[["LogEntry", "Timestamp", "State",
+                                   "Latitude", "Longitude"]].shift()
+    pairs = pd.DataFrame({
+        "UserName": us["UserName"],
+        "PrevLogEntry": prev["LogEntry"],
+        "PrevLogin": prev["Timestamp"],
+        "PrevState": prev["State"],
+        "PrevLatitude": prev["Latitude"],
+        "PrevLongitude": prev["Longitude"],
+        "LogEntry": us["LogEntry"],
+        "Login": us["Timestamp"],
+        "State": us["State"],
+        "Latitude": us["Latitude"],
+        "Longitude": us["Longitude"],
+    }).dropna(subset=["PrevLogEntry"])
+    pairs["PrevLogEntry"] = pairs["PrevLogEntry"].astype(int)
+    pairs["DistanceMiles"] = haversine_miles(pairs["PrevLatitude"], pairs["PrevLongitude"],
+                                             pairs["Latitude"], pairs["Longitude"]).round(1)
+    pairs["HoursElapsed"] = ((pairs["Login"] - pairs["PrevLogin"]).dt.total_seconds() / 3600).round(2)
+    # Two attempts in the same second at different places: treat as 1 second apart
+    hours = pairs["HoursElapsed"].clip(lower=1 / 3600)
+    pairs["ImpliedMPH"] = (pairs["DistanceMiles"] / hours).round(1)
+    pairs["SameDay"] = pairs["Login"].dt.date == pairs["PrevLogin"].dt.date
+
+    def flag(mph):
+        return pairs[(pairs["DistanceMiles"] > MIN_MILES) & (pairs["ImpliedMPH"] > mph)]
+
+    flagged = flag(MAX_DRIVE_MPH).sort_values(["UserName", "Login"])
+    names = employees.set_index("UserName")["EmployeeName"]
+    flagged.insert(1, "EmployeeName", flagged["UserName"].map(names))
+    # Write full date + time (save_csv's default date format would drop the time)
+    csv_name = save_csv(
+        flagged.assign(PrevLogin=flagged["PrevLogin"].dt.strftime("%Y-%m-%d %H:%M:%S"),
+                       Login=flagged["Login"].dt.strftime("%Y-%m-%d %H:%M:%S")),
+        "distance_flags.csv",
+    )
+
+    sensitivity = pd.DataFrame([
+        {"Speed cutoff (mph)": mph, "Pairs flagged": len(f),
+         "Users": f["UserName"].nunique(), "Same day": int(f["SameDay"].sum())}
+        for mph in (60, MAX_DRIVE_MPH, 80) for f in [flag(mph)]
+    ])
+    by_user = (
+        flagged.groupby(["UserName", "EmployeeName"], dropna=False)
+        .agg(Pairs=("LogEntry", "size"),
+             Routes=("State", lambda s: ", ".join(sorted(
+                 set(flagged.loc[s.index, "PrevState"] + " → " + s)))),
+             MinMiles=("DistanceMiles", "min"), MaxMiles=("DistanceMiles", "max"),
+             MinHours=("HoursElapsed", "min"), MaxMPH=("ImpliedMPH", "max"))
+        .reset_index()
+    )
+    moved = pairs[pairs["DistanceMiles"] > 0]
+    same_day_moves = int((moved["SameDay"]).sum())
+
+    # Chart: every pair where the location changed, flagged pairs in red
+    chart_path = CHART_DIR / "travel_distance_vs_time.png"
+    CHART_DIR.mkdir(exist_ok=True)
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ordinary = moved.drop(flagged.index, errors="ignore")
+    ax.scatter(ordinary["HoursElapsed"], ordinary["DistanceMiles"], s=4, alpha=0.15,
+               color="#999999", label=f"Ordinary pairs where location changed ({len(ordinary):,})")
+    ax.scatter(flagged["HoursElapsed"], flagged["DistanceMiles"], s=22, color="#C44E52",
+               label=f"Flagged pairs ({len(flagged):,})", zorder=3)
+    hrs = np.logspace(np.log10(0.05), np.log10(moved["HoursElapsed"].max()), 200)
+    ax.plot(hrs, hrs * MAX_DRIVE_MPH, "--", color="#C44E52", lw=1,
+            label=f"Threshold: {MAX_DRIVE_MPH} mph (faster than driving)")
+    ax.plot(hrs, hrs * PLANE_MPH, ":", color="#333333", lw=1,
+            label=f"{PLANE_MPH} mph (commercial jet)")
+    ax.axhline(MIN_MILES, color="#C44E52", lw=0.8, alpha=0.5)
+    ax.set_xscale("log")
+    ax.set_ylim(0, moved["DistanceMiles"].max() * 1.1)
+    ax.set_xlabel("Hours since previous login (log scale)")
+    ax.set_ylabel("Distance from previous login (miles)")
+    ax.set_title("Consecutive U.S. logins by the same user: distance vs. time")
+    ax.legend(loc="upper left", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+
+    lines = [
+        "## Part 6 — Travel distance",
+        "",
+        "U.S. logins only. Each username's attempts are sorted by time and every consecutive "
+        "pair is compared. Distance is the great-circle (haversine) distance between the two "
+        "latitude/longitude points.",
+        "",
+        f"**Expectation:** consecutive logins should be no farther apart than the user could "
+        f"drive in the time between them.",
+        "",
+        f"**Flagged if:** more than {MIN_MILES} miles apart (smaller moves are within the "
+        f"error of approximate IP geolocation) **and** an implied speed above "
+        f"{MAX_DRIVE_MPH} mph (faster than anyone can drive, so the move would need a flight).",
+        "",
+        f"**Consecutive pairs compared:** {len(pairs):,} ({len(moved):,} with any change in location; "
+        f"{same_day_moves:,} of those changes happened within a single day).",
+        "",
+        f"**Pairs flagged:** {len(flagged):,}  ",
+        f"**Flagged pairs on the same day:** {int(flagged['SameDay'].sum()):,}",
+        "",
+        f"Full list: [{csv_name}]({csv_name}).",
+        "",
+        "Flagged pairs by user:",
+        "",
+        md_table(by_user),
+        "",
+        "Sensitivity to the speed cutoff (distance cutoff fixed at "
+        f"{MIN_MILES} miles):",
+        "",
+        md_table(sensitivity),
+        "",
+        f"No pair in the data needs more than {pairs['ImpliedMPH'][pairs['DistanceMiles'] > MIN_MILES].max():,.0f} mph, "
+        f"so none is faster than a commercial jet ({PLANE_MPH} mph).",
+        "",
+        f"![Distance vs. time between consecutive logins]({chart_path.relative_to(REPO_DIR).as_posix()})",
     ]
     return "\n".join(lines)
 
@@ -566,6 +780,7 @@ def main():
         part3_non_employee_logins(log, employees),
         part4_data_integrity(log, employees),
         part5_holidays(log),
+        part6_travel_distance(log, employees),
     ]
 
     write_facts(sections)

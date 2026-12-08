@@ -218,3 +218,75 @@ Gap days in detail:
 Full results, including successes/failures and the Sunday reference: [holiday_summary.csv](holiday_summary.csv).
 
 ![Holiday logins vs. baseline](charts/holidays_vs_baseline.png)
+
+### Breakdown of Independence Day failures
+
+Of 8,458 failed attempts on July 4, **8,444 targeted one account, EJeanneau51**, from 100 IP addresses in North Korea, between 04:11:00 and 06:31:43.
+
+Failed attempts by username (top 5):
+
+| UserName | FailedAttempts |
+|---|---|
+| EJeanneau51 | 8,444 |
+| HHusby56 | 1 |
+| NLax62 | 1 |
+| ABruckmann49 | 1 |
+| HCorter23 | 1 |
+
+Failed attempts by country:
+
+| Country | FailedAttempts |
+|---|---|
+| North Korea | 8,444 |
+| United States | 14 |
+
+Failed attempts by hour:
+
+| Hour | FailedAttempts |
+|---|---|
+| 04:00 | 2,940 |
+| 05:00 | 3,600 |
+| 06:00 | 1,904 |
+| 10:00 | 1 |
+| 12:00 | 2 |
+| 13:00 | 4 |
+| 14:00 | 1 |
+| 15:00 | 1 |
+| 16:00 | 2 |
+| 19:00 | 2 |
+| 23:00 | 1 |
+
+**Did the attacker get in?** Successful logins, on any date, from the 100 IP addresses used against EJeanneau51: **0**. EJeanneau51's own successful logins in the data all came from: United States.
+
+## Part 6 — Travel distance
+
+U.S. logins only. Each username's attempts are sorted by time and every consecutive pair is compared. Distance is the great-circle (haversine) distance between the two latitude/longitude points.
+
+**Expectation:** consecutive logins should be no farther apart than the user could drive in the time between them.
+
+**Flagged if:** more than 100 miles apart (smaller moves are within the error of approximate IP geolocation) **and** an implied speed above 70 mph (faster than anyone can drive, so the move would need a flight).
+
+**Consecutive pairs compared:** 1,281,988 (41,153 with any change in location; 0 of those changes happened within a single day).
+
+**Pairs flagged:** 46  
+**Flagged pairs on the same day:** 0
+
+Full list: [distance_flags.csv](distance_flags.csv).
+
+Flagged pairs by user:
+
+| UserName | EmployeeName | Pairs | Routes | MinMiles | MaxMiles | MinHours | MaxMPH |
+|---|---|---|---|---|---|---|---|
+| MPiddlesden66 | Marney Piddlesden | 46 | California → Illinois, Illinois → California | 1761.8 | 1788.4 | 8.12 | 219.5 |
+
+Sensitivity to the speed cutoff (distance cutoff fixed at 100 miles):
+
+| Speed cutoff (mph) | Pairs flagged | Users | Same day |
+|---|---|---|---|
+| 60 | 47 | 2 | 0 |
+| 70 | 46 | 1 | 0 |
+| 80 | 43 | 1 | 0 |
+
+No pair in the data needs more than 220 mph, so none is faster than a commercial jet (500 mph).
+
+![Distance vs. time between consecutive logins](charts/travel_distance_vs_time.png)
