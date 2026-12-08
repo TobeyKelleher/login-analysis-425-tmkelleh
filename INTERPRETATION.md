@@ -84,4 +84,10 @@ I'd treat this as one account-level finding rather than 46 separate alerts.
 
 ## Part 7 — What we found on our own
 
-[What did you look for? What (if anything) did you find? Do you think it's worth escalating? What's one additional check that would help you decide?]
+What I looked for: I checked for logins before hire dates, unusual login hours, unusual weekend or late-night users, foreign logins not already covered, and how failed and successful logins relate to each other. Most of these came back normal.
+
+What I found: 98% of failure streaks are only 1–3 attempts long, but 9 streaks (by 7 users, three of them by ABragger43) reached 10–16 failures in a row. All 9 ended in a successful login from the same state, so they look like users who forgot their passwords, not attacks.
+
+Worth escalating? Yes, but as a control issue, not because of these users. It suggests the system has no account lockout: users could fail 16 times and still get in, and the July 4 attacker made 8,444 attempts on one account without being blocked.
+
+One additional check: review the company's lockout settings and help-desk password-reset records to confirm whether a lockout policy is configured at all.
