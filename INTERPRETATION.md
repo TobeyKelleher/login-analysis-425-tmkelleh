@@ -11,13 +11,7 @@ Yes, most employees work monday through friday so a big weekend dropoff is what 
 
 ## Part 3 — The failure-rate list
 
-[What did you notice at the very top of the username failure-rate ranking, and why is it suspicious?]
-
-**Post-termination logins:** [A sentence or two describing what you found.]
-
-**Inactive accounts (30+ days, not terminated):** [A sentence or two describing what you found.]
-
-**Non-employee logins:** [A sentence or two describing what you found.]
+The top of the username failure-rate list is "Admin," which made 1,277 login attempts with a 100% failure rate. It doesn't belong to any employee, and every attempt came from outside the US (42 countries, led by China, Canada, and Germany). That's suspicious because "Admin" is a common default account name that outsiders try to guess, so this looks like someone attempting to break in rather than an employee mistyping a password. The bot also found 4,595 logins (3,413 successful) by 5 employees after their termination dates, including Kameko Mathwen, whose account kept logging in throughout 2022 despite a 2013 end date. Two active employees haven't logged in for 30 or more days as of December 1, 2022: AFilon70 (107 days) and EJeanneau51 (45 days), who also has the second-highest failure rate at 82%. Finally, 1,277 login attempts didn't match any employee username, all from "Admin"; none succeeded and all 1,277 failed, spread across 42 countries.
 
 ## Part 4 — Who deleted the records
 
