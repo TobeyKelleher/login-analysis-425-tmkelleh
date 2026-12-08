@@ -54,11 +54,33 @@ The baseline is also worth a quick look. About 8,095 attempts on an ordinary Mon
 
 Your threshold and what the bot flagged:
 
-[What threshold or rule did you use, and how many pairs did it flag?]
+I expected consecutive logins to be no farther apart than someone could drive in the time between them, so I flagged any pair of U.S. logins by the same user that was more than 100 miles apart (to allow for imprecise location data) and implied a speed over 70 mph (faster than driving, so it would require a flight). The bot flagged 46 pairs, none on the same day, and all 46 belonged to one employee, MPiddlesden66, whose logins switched back and forth between Illinois and California (about 1,770 miles) overnight, 8–24 hours apart, throughout the seven months. No pair required more than about 220 mph, so none was physically impossible, and the result barely changed with a 60 or 80 mph cutoff (47 and 43 pairs).
 
 The agent's take:
-- Agent's answer: [paste it]
-- Do you agree? [yes/no, and why or why not]
+- Agent's answer: Before the three calls, one thing about the file: all 46 flagged pairs belong to one account, MPiddlesden66, and they flip between the same two places. One is roughly the Santa Barbara area in California and the other is roughly Champaign–Urbana in Illinois, with the same few coordinates recurring. Every pair is overnight (SameDay is False throughout), and in 45 of 46 the first login after the switch lands between 07:48 and 08:08. That regularity matters more than any single pair.
+
+What makes a flagged pair worth investigating
+
+Repetition. Travel is occasional. A switch every few days, or on consecutive days, is not travel.
+Feasibility with slack. Every implied speed here is under about 220 mph, so a speed-only test never trips, because a plane is faster. The real question is whether the elapsed time leaves room for getting to an airport, a 4–5 hour flight and getting to a machine.
+Identical coordinates. The same exact lat/long recurring points to IP-geolocation landing on fixed endpoints, such as a VPN or ISP gateway. Real travel produces new locations.
+Behavior around the move. A traveler's first login after arriving usually looks different, such as a later time. Here it looks the same every time.
+
+Three calls
+
+LogEntry 5324631 → 5324938 (Jun 16, 23:46 Illinois → Jun 17, 07:53 California): investigate. This is the tightest pair, with 8.12 hours elapsed and 219.5 mph implied. It would require her to leave right after a late-night login and be at a California machine by 7:53 a.m. That leaves almost no slack, so travel is a poor explanation.
+LogEntry 5403323 → 5404689 (Jun 29, 16:55 Illinois → Jun 30, 07:50 California): investigate, because of the pattern around it. On its own, 14.9 hours is enough for a flight. But the surrounding pairs (5388680→5397009 and 5407279→5412687) put her in California on Jun 28, Illinois on Jun 29, California on Jun 30 and Illinois on Jul 1. That is a coast-to-coast move on each of three consecutive days, which no traveler does. This looks more like a gateway flipping or two people or devices using the credential. There is a similar run on May 3–6.
+LogEntry 6299306 → 6299548 (Nov 23, 22:48 California → Nov 24, 19:14 Illinois): most likely explainable. It's Thanksgiving, 20.4 hours is ample for a flight, and it's the only pair where the arrival login is in the evening rather than around 07:50. That is what real travel would look like. I wouldn't close it without a PTO or travel record, though, because she was in Illinois on Nov 22 and California on Nov 23.
+
+What I'd check next for the account
+
+Pull IPAddress for these entries, to see whether it's two stable IPs (or provider ranges) and whether they are residential, corporate or VPN.
+Check HR for her office or remote-work arrangement.
+Find out whether the log timestamps are server time or local time. If they're server time, logging in at about 07:50 from both coasts means her three-hour local-time shift never shows up, which is odd.
+Confirm with her manager, since the account may have an approved dual-location setup.
+
+I'd treat this as one account-level finding rather than 46 separate alerts.
+- Do you agree? Yes. I agree with the agent's calls. The bot's data confirms that 45 of the 46 arrival logins happen between 7:48 and 8:08 a.m. and that the account switched coasts on three consecutive days (June 28–July 1), which no real traveler would do, while the Thanksgiving pair is the one that actually looks like travel. I also agree this should be treated as one account-level finding rather than 46 separate alerts. One point I'd add is that the account used 7 different IP addresses in California and 10 in Illinois, so it isn't simply a single VPN endpoint; that makes two people sharing the account, or two separate devices, worth checking alongside the HR and travel records the agent suggests.
 
 ## Part 7 — What we found on our own
 
