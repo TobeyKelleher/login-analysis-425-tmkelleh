@@ -440,6 +440,106 @@ def part4_data_integrity(log, employees):
     return "\n".join(lines)
 
 
+# Company closed on these 2022 holidays (from the handout).
+HOLIDAYS = {
+    "Memorial Day": "2022-05-30",
+    "Independence Day": "2022-07-04",
+    "Labor Day": "2022-09-05",
+    "Thanksgiving": "2022-11-24",
+}
+
+
+def part5_holidays(log):
+    """Part 5: holiday login activity vs. a baseline.
+
+    Baseline (chosen): the average number of attempts on the SAME weekday on
+    ordinary (non-holiday) days in the data, e.g. Memorial Day vs. an average
+    Monday. Days with no attempts count as 0 attempts. The average Sunday is
+    also reported as a "closed day" reference point.
+    """
+    holiday_dates = pd.to_datetime(list(HOLIDAYS.values()))
+    all_days = pd.date_range(log["LoginDate"].min(), log["LoginDate"].max())
+    per_day = log.groupby("LoginDate").size().reindex(all_days, fill_value=0)
+    ordinary = per_day[~per_day.index.isin(holiday_dates)]
+    weekday_avg = ordinary.groupby(ordinary.index.dayofweek).mean()
+    weekday_n = ordinary.groupby(ordinary.index.dayofweek).size()
+    sunday_avg = weekday_avg[6]
+
+    rows = []
+    for name, date in HOLIDAYS.items():
+        d = pd.Timestamp(date)
+        day = log[log["LoginDate"] == d]
+        attempts = len(day)
+        failed = int((day["LoginSuccess"] == "Failure").sum())
+        baseline = weekday_avg[d.dayofweek]
+        rows.append({
+            "Holiday": name,
+            "Date": d,
+            "DayOfWeek": d.day_name(),
+            "ActualAttempts": attempts,
+            "SuccessfulAttempts": attempts - failed,
+            "FailedAttempts": failed,
+            "FailureRate": round(failed / attempts * 100, 2) if attempts else None,
+            "DistinctUsers": day["UserName"].nunique(),
+            "Baseline_SameWeekdayAvg": round(baseline, 2),
+            "BaselineDaysAveraged": int(weekday_n[d.dayofweek]),
+            "ActualAsPctOfBaseline": round(attempts / baseline * 100, 2),
+            "Reference_SundayAvg": round(sunday_avg, 2),
+        })
+    summary = pd.DataFrame(rows)
+    csv_name = save_csv(summary, "holiday_summary.csv")
+
+    # Chart: one group per holiday, actual vs. same-weekday baseline side by side
+    chart_path = CHART_DIR / "holidays_vs_baseline.png"
+    CHART_DIR.mkdir(exist_ok=True)
+    x = range(len(summary))
+    width = 0.38
+    fig, ax = plt.subplots(figsize=(9, 5))
+    b1 = ax.bar([i - width / 2 for i in x], summary["Baseline_SameWeekdayAvg"], width,
+                color="#BBBBBB", label="Baseline: average same weekday (non-holiday)")
+    b2 = ax.bar([i + width / 2 for i in x], summary["ActualAttempts"], width,
+                color="#4C72B0", label="Actual attempts on the holiday")
+    for bars in (b1, b2):
+        for bar in bars:
+            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
+                    f"{bar.get_height():,.0f}", ha="center", va="bottom", fontsize=8)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([f"{h}\n{d:%a %b %-d}" for h, d in zip(summary["Holiday"], summary["Date"])])
+    ax.set_ylabel("Login attempts")
+    ax.set_title("Holiday login attempts vs. a normal day of the same weekday")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.legend(loc="upper right")
+    ax.set_ylim(0, summary[["ActualAttempts", "Baseline_SameWeekdayAvg"]].max().max() * 1.2)
+    fig.tight_layout()
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+
+    shown = summary.assign(
+        Date=summary["Date"].dt.strftime("%Y-%m-%d"),
+        FailureRate=summary["FailureRate"].map("{:.2f}%".format),
+        Baseline_SameWeekdayAvg=summary["Baseline_SameWeekdayAvg"].map("{:,.0f}".format),
+        ActualAsPctOfBaseline=summary["ActualAsPctOfBaseline"].map("{:.1f}%".format),
+    )[["Holiday", "Date", "DayOfWeek", "ActualAttempts", "Baseline_SameWeekdayAvg",
+       "ActualAsPctOfBaseline", "FailureRate", "DistinctUsers"]]
+    lines = [
+        "## Part 5 — Holidays",
+        "",
+        "**Expectation:** the company is closed, so each holiday should have far fewer "
+        "login attempts than a normal day of the same weekday — roughly weekend levels "
+        f"(an average Sunday has {sunday_avg:,.0f} attempts).",
+        "",
+        "**Baseline used:** average attempts on the same weekday across all non-holiday days "
+        "in the data (May 1 – Nov 30, 2022).",
+        "",
+        md_table(shown),
+        "",
+        f"Full results, including successes/failures and the Sunday reference: [{csv_name}]({csv_name}).",
+        "",
+        f"![Holiday logins vs. baseline]({chart_path.relative_to(REPO_DIR).as_posix()})",
+    ]
+    return "\n".join(lines)
+
+
 def write_facts(sections):
     """Rewrite FACTS.md from scratch with every section the bot computed."""
     header = [
@@ -465,6 +565,7 @@ def main():
         part3_inactive_accounts(log, employees),
         part3_non_employee_logins(log, employees),
         part4_data_integrity(log, employees),
+        part5_holidays(log),
     ]
 
     write_facts(sections)

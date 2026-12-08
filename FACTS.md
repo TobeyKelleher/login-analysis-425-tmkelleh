@@ -201,3 +201,20 @@ Gap days in detail:
 | 2022-08-09 | Tuesday | 44 | 0 |
 
 ![DSketch54 daily attempts vs. missing records](charts/missing_records_vs_candidate.png)
+
+## Part 5 — Holidays
+
+**Expectation:** the company is closed, so each holiday should have far fewer login attempts than a normal day of the same weekday — roughly weekend levels (an average Sunday has 717 attempts).
+
+**Baseline used:** average attempts on the same weekday across all non-holiday days in the data (May 1 – Nov 30, 2022).
+
+| Holiday | Date | DayOfWeek | ActualAttempts | Baseline_SameWeekdayAvg | ActualAsPctOfBaseline | FailureRate | DistinctUsers |
+|---|---|---|---|---|---|---|---|
+| Memorial Day | 2022-05-30 | Monday | 164 | 8,095 | 2.0% | 18.29% | 114 |
+| Independence Day | 2022-07-04 | Monday | 8,533 | 8,095 | 105.4% | 99.12% | 73 |
+| Labor Day | 2022-09-05 | Monday | 169 | 8,095 | 2.1% | 17.75% | 119 |
+| Thanksgiving | 2022-11-24 | Thursday | 180 | 8,004 | 2.2% | 22.78% | 124 |
+
+Full results, including successes/failures and the Sunday reference: [holiday_summary.csv](holiday_summary.csv).
+
+![Holiday logins vs. baseline](charts/holidays_vs_baseline.png)
