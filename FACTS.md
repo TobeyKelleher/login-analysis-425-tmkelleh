@@ -290,3 +290,48 @@ Sensitivity to the speed cutoff (distance cutoff fixed at 100 miles):
 No pair in the data needs more than 220 mph, so none is faster than a commercial jet (500 mph).
 
 ![Distance vs. time between consecutive logins](charts/travel_distance_vs_time.png)
+
+## Part 7 — Own exploration: runs of consecutive failed logins
+
+A *run* is an unbroken series of failed attempts by one username, ended by that user's next attempt. Every username and country is included.
+
+**Runs found:** 188,075. 98.2% are 1–3 failures long (an ordinary mistyped password).
+
+**Runs of 10+ failures in a row:** 11 — 2 already covered in Parts 3/5 (Admin, July 4 attack), **9 new** across 7 users. 8 of those 9 ended in a successful login from an IP address used during the run itself.
+
+Full list: [failure_runs.csv](failure_runs.csv).
+
+| UserName | Failures | FirstFailure | MinutesSpanned | IPs | States | EndedIn | NextAttempt | NextState | NextIPUsedInRun | AlreadyCovered |
+|---|---|---|---|---|---|---|---|---|---|---|
+| EJeanneau51 | 8,444 | 2022-07-04 04:11:00 | 140.7 | 100 | Pyongyang | Success | 2022-07-04 08:24:40 | Illinois | No | Part 5 (July 4 attack) |
+| Admin | 1,277 | 2022-05-01 10:13:12 | 307261.4 | 330 | 123 different regions | No later attempt |  |  |  | Part 3 (non-employee Admin account) |
+| ABragger43 | 16 | 2022-08-23 07:47:48 | 1387.3 | 2 | Illinois | Success | 2022-08-24 06:55:38 | Illinois | Yes |  |
+| ABragger43 | 15 | 2022-09-19 08:38:26 | 1345.0 | 2 | Illinois | Success | 2022-09-20 07:03:48 | Illinois | Yes |  |
+| ABragger43 | 11 | 2022-06-23 06:58:22 | 3.4 | 1 | Illinois | Success | 2022-06-23 07:02:08 | Illinois | Yes |  |
+| LMaylor89 | 11 | 2022-09-08 11:14:23 | 5556.7 | 1 | Illinois | Success | 2022-09-12 07:51:35 | Illinois | Yes |  |
+| MVedeniktov67 | 11 | 2022-09-29 14:15:10 | 5.1 | 1 | Utah | Success | 2022-09-29 14:20:18 | Utah | Yes |  |
+| JGuerra86 | 10 | 2022-05-17 14:04:58 | 2.9 | 1 | Michigan | Success | 2022-05-18 09:56:30 | Michigan | No |  |
+| TButten86 | 10 | 2022-07-08 11:39:25 | 2716.5 | 2 | Illinois | Success | 2022-07-10 08:56:23 | Illinois | Yes |  |
+| SSpeariett40 | 10 | 2022-07-13 12:24:13 | 1182.5 | 2 | Illinois | Success | 2022-07-14 08:06:59 | Illinois | Yes |  |
+| GDunstone64 | 10 | 2022-11-10 16:13:34 | 1186.3 | 2 | California | Success | 2022-11-11 12:00:14 | California | Yes |  |
+
+Run-length distribution:
+
+| RunLength | Runs |
+|---|---|
+| 1 | 145,584 |
+| 2 | 31,231 |
+| 3 | 7,945 |
+| 4 | 2,274 |
+| 5 | 703 |
+| 6 | 218 |
+| 7 | 73 |
+| 8 | 25 |
+| 9 | 11 |
+| 10 | 4 |
+| 11 | 3 |
+| 15 | 1 |
+| 16 | 1 |
+| 21+ | 2 |
+
+![Failure run lengths](charts/failure_run_lengths.png)

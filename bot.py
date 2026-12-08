@@ -57,6 +57,8 @@ def md_table(df):
             return ""
         if isinstance(v, pd.Timestamp):
             return v.strftime("%Y-%m-%d")
+        if isinstance(v, (bool, np.bool_)):
+            return str(bool(v))
         if isinstance(v, numbers.Integral):
             return f"{v:,}"
         return str(v)
@@ -754,6 +756,127 @@ def part6_travel_distance(log, employees):
     return "\n".join(lines)
 
 
+LONG_RUN = 10  # consecutive failures well beyond ordinary typos (typical lockout is 3-5)
+
+
+def part7_failure_runs(log):
+    """Part 7 (own exploration): runs of consecutive failed logins per user.
+
+    A run is an unbroken series of failures by one username, ended by that
+    user's next attempt. Normal behavior is a run of 1-3 (a mistyped password).
+    Long runs that still end in a success suggest the account was never locked.
+    """
+    log = log.sort_values(["UserName", "Date", "LoginTime", "LogEntry"]).reset_index(drop=True)
+    log["Timestamp"] = pd.to_datetime(log["Date"] + " " + log["LoginTime"])
+    failed = log["LoginSuccess"].eq("Failure")
+    new_user = log["UserName"].ne(log["UserName"].shift())
+    # A new run starts at each new user, or right after a non-failure
+    log["Run"] = (new_user | ~failed.shift(fill_value=False)).cumsum()
+
+    fails = log[failed].assign(Row=lambda d: d.index)
+    runs = fails.groupby("Run").agg(
+        UserName=("UserName", "first"),
+        Failures=("LogEntry", "size"),
+        FirstFailure=("Timestamp", "min"),
+        LastFailure=("Timestamp", "max"),
+        LastFailureRow=("Row", "max"),
+    )
+
+    # Details only for the long runs (string work on every run would be slow)
+    long_runs = runs[runs["Failures"] >= LONG_RUN].copy()
+    in_long = fails[fails["Run"].isin(long_runs.index)]
+    detail = in_long.groupby("Run").agg(
+        IPs=("IPAddress", "nunique"),
+        Countries=("Country", lambda s: ", ".join(sorted(s.unique()))),
+        States=("State", lambda s: ", ".join(sorted(s.unique()))
+                if s.nunique() <= 3 else f"{s.nunique()} different regions"),
+    )
+    long_runs = long_runs.join(detail)
+    ip_sets = in_long.groupby("Run")["IPAddress"].agg(set)
+
+    # What came next: the same user's next attempt, if any
+    nxt = log.reindex(long_runs["LastFailureRow"] + 1).set_index(long_runs.index)
+    same_user = nxt["UserName"].eq(long_runs["UserName"])
+    long_runs["EndedIn"] = nxt["LoginSuccess"].where(same_user, "No later attempt")
+    long_runs["NextAttempt"] = nxt["Timestamp"].where(same_user)
+    long_runs["NextLogEntry"] = nxt["LogEntry"].where(same_user).astype("Int64")
+    long_runs["NextState"] = nxt["State"].where(same_user)
+    long_runs["NextIPUsedInRun"] = [
+        (ip in ip_sets[r]) if ok else pd.NA
+        for r, ip, ok in zip(long_runs.index, nxt["IPAddress"], same_user)
+    ]
+    long_runs["MinutesSpanned"] = ((long_runs["LastFailure"] - long_runs["FirstFailure"])
+                                   .dt.total_seconds() / 60).round(1)
+
+    known = {"Admin": "Part 3 (non-employee Admin account)",
+             "EJeanneau51": "Part 5 (July 4 attack)"}
+    long_runs["AlreadyCovered"] = long_runs["UserName"].map(known).fillna("")
+    long_runs = long_runs.sort_values(["Failures", "FirstFailure"], ascending=[False, True])
+    cols = ["UserName", "Failures", "FirstFailure", "LastFailure", "MinutesSpanned", "IPs",
+            "Countries", "States", "EndedIn", "NextAttempt", "NextLogEntry", "NextState",
+            "NextIPUsedInRun", "AlreadyCovered"]
+    out = long_runs[cols].copy()
+    for c in ["FirstFailure", "LastFailure", "NextAttempt"]:
+        out[c] = out[c].dt.strftime("%Y-%m-%d %H:%M:%S")
+    csv_name = save_csv(out, "failure_runs.csv")
+
+    new = long_runs[long_runs["AlreadyCovered"] == ""]
+    new_success_same_place = int(((new["EndedIn"] == "Success") & (new["NextIPUsedInRun"] == True)).sum())
+
+    # Distribution of run lengths, with everything above 20 grouped
+    lengths = runs["Failures"].clip(upper=21).value_counts().sort_index()
+    dist = pd.DataFrame({"RunLength": lengths.index.map(lambda n: "21+" if n == 21 else str(n)),
+                         "Runs": lengths.values})
+    share_1_3 = (runs["Failures"] <= 3).mean()
+
+    chart_path = CHART_DIR / "failure_run_lengths.png"
+    CHART_DIR.mkdir(exist_ok=True)
+    colors = ["#999999" if n < LONG_RUN else "#C44E52" for n in lengths.index]
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+    ax.bar(dist["RunLength"], dist["Runs"], color=colors)
+    ax.set_yscale("log")
+    ax.set_xlabel("Consecutive failed attempts before the user's next attempt")
+    ax.set_ylabel("Number of runs (log scale)")
+    ax.set_title(f"Failure runs by length: grey = normal, red = {LONG_RUN}+ in a row")
+    for x, v in zip(dist["RunLength"], dist["Runs"]):
+        ax.text(x, v, f"{v:,}", ha="center", va="bottom", fontsize=7)
+    ax.annotate("21+: Admin (1,277) and\nJuly 4 attack (8,444)", xy=("21+", 2),
+                xytext=(10.2, 150), fontsize=8, arrowprops=dict(arrowstyle="->", lw=0.8))
+    fig.tight_layout()
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+
+    shown = out.drop(columns=["NextLogEntry", "LastFailure", "Countries"])
+    shown["NextIPUsedInRun"] = shown["NextIPUsedInRun"].map(
+        lambda v: "" if pd.isna(v) else ("Yes" if v else "No"))
+    lines = [
+        "## Part 7 — Own exploration: runs of consecutive failed logins",
+        "",
+        "A *run* is an unbroken series of failed attempts by one username, ended by that "
+        "user's next attempt. Every username and country is included.",
+        "",
+        f"**Runs found:** {len(runs):,}. {share_1_3:.1%} are 1–3 failures long (an ordinary "
+        "mistyped password).",
+        "",
+        f"**Runs of {LONG_RUN}+ failures in a row:** {len(long_runs):,} — "
+        f"{len(long_runs) - len(new):,} already covered in Parts 3/5 (Admin, July 4 attack), "
+        f"**{len(new):,} new** across {new['UserName'].nunique()} users. "
+        f"{new_success_same_place} of those {len(new)} ended in a successful login from an IP "
+        "address used during the run itself.",
+        "",
+        f"Full list: [{csv_name}]({csv_name}).",
+        "",
+        md_table(shown),
+        "",
+        "Run-length distribution:",
+        "",
+        md_table(dist),
+        "",
+        f"![Failure run lengths]({chart_path.relative_to(REPO_DIR).as_posix()})",
+    ]
+    return "\n".join(lines)
+
+
 def write_facts(sections):
     """Rewrite FACTS.md from scratch with every section the bot computed."""
     header = [
@@ -781,6 +904,7 @@ def main():
         part4_data_integrity(log, employees),
         part5_holidays(log),
         part6_travel_distance(log, employees),
+        part7_failure_runs(log),
     ]
 
     write_facts(sections)
